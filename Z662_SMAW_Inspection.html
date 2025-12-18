@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSA Z662-2023 SMAW Inspection</title>
+
+<style>
+body{font-family:Arial;background:#f4f4f4;padding:10px}
+.card{background:#fff;padding:12px;border-radius:8px;margin-bottom:12px}
+label{font-weight:bold;display:block;margin-top:6px}
+input,select,button{width:100%;padding:10px;font-size:16px;margin-top:4px}
+.status{padding:14px;font-size:22px;text-align:center;border-radius:8px}
+.green{background:#2ecc71;color:#fff}
+.red{background:#e74c3c;color:#fff}
+.grey{background:#bdc3c7}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #555;padding:6px;text-align:center}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+const WPS={
+ "WPS-SMAW-01":{amps:[90,130],volts:[20,26],hiMax:1.10,polarity:"DCEP"},
+ "WPS-SMAW-02":{amps:[110,160],volts:[22,28],hiMax:1.40,polarity:"DCEP"}
+};
+
+let welds=[];
+
+function loadWPS(){
+ const w=WPS[wps.value];
+ if(!w)return;
+ ampsMin.value=w.amps[0];
+ ampsMax.value=w.amps[1];
+ voltsMin.value=w.volts[0];
+ voltsMax.value=w.volts[1];
+ hiMax.value=w.hiMax;
+ polarity.value=w.polarity;
+}
+
+function calc(){
+ const d=+distance.value, t=+timeSec.value, I=+amps.value, V=+volts.value;
+ if(d&&t){
+  speed.value=((d/t)*60).toFixed(1);
+  if(I&&V) heatInput.value=((V*I*60)/(1000*speed.value)).toFixed(2);
+ }
+}
+
+function evaluate(){
+ let fail=false;
+ if(!(amps.value>=ampsMin.value&&amps.value<=ampsMax.value))fail=true;
+ if(!(volts.value>=voltsMin.value&&volts.value<=voltsMax.value))fail=true;
+ if(!(heatInput.value<=hiMax.value))fail=true;
+ if(cracks.value==="yes")fail=true;
+ if(undercut.value>0.8)fail=true;
+ if(reinforcement.value>3.0)fail=true;
+
+ status.className="status "+(fail?"red":"green");
+ status.innerText=fail?"FAIL":"PASS";
+}
+
+function addWeld(){
+ welds.push({
+  id:weldid.value,
+  wps:wps.value,
+  res:status.innerText
+ });
+ updateLog(); reset();
+}
+
+function reset(){
+ weldid.value=wps.value=amps.value=volts.value=distance.value=timeSec.value="";
+ speed.value=heatInput.value="";
+ cracks.value="no"; undercut.value=""; reinforcement.value="";
+ status.className="status grey"; status.innerText="NOT EVALUATED";
+}
+
+function updateLog(){
+ let t=document.querySelector("#log tbody");
+ t.innerHTML="";
+ welds.forEach((w,i)=>t.innerHTML+=`<tr><td>${i+1}</td><td>${w.id}</td><td>${w.wps}</td><td>${w.res}</td></tr>`);
+}
+
+function pdf(){
+ const{jsPDF}=window.jspdf; let d=new jsPDF(),y=10;
+ d.text("CSA Z662 SMAW Weld Report",10,y);y+=10;
+ welds.forEach((w,i)=>{d.text(`Weld ${i+1}: ${w.id}  WPS:${w.wps}  Result:${w.res}`,10,y);y+=8;});
+ d.save("Z662_Weld_Report.pdf");
+}
+</script>
+</head>
+
+<body>
+<h2>CSA Z662-2023 SMAW Inspection</h2>
+
+<div class="card">
+<label>Weld ID</label><input id="weldid">
+<label>Pipeline / Facility</label>
+<select><option>Pipeline</option><option>Facility</option></select>
+</div>
+
+<div class="card">
+<h3>WPS</h3>
+<select id="wps" onchange="loadWPS()">
+<option value="">Select WPS</option>
+<option>WPS-SMAW-01</option>
+<option>WPS-SMAW-02</option>
+</select>
+<label>Polarity</label><input id="polarity" readonly>
+<label>Amps Min</label><input id="ampsMin" readonly>
+<label>Amps Max</label><input id="ampsMax" readonly>
+<label>Volts Min</label><input id="voltsMin" readonly>
+<label>Volts Max</label><input id="voltsMax" readonly>
+<label>Max Heat Input</label><input id="hiMax" readonly>
+</div>
+
+<div class="card">
+<h3>Actual Parameters</h3>
+<label>Amps</label><input id="amps" oninput="calc()">
+<label>Volts</label><input id="volts" oninput="calc()">
+<label>Distance (mm)</label><input id="distance" oninput="calc()">
+<label>Time (s)</label><input id="timeSec" oninput="calc()">
+<label>Travel Speed (mm/min)</label><input id="speed" readonly>
+<label>Heat Input (kJ/mm)</label><input id="heatInput" readonly>
+</div>
+
+<div class="card">
+<h3>Visual</h3>
+<label>Cracks</label>
+<select id="cracks"><option value="no">No</option><option value="yes">Yes</option></select>
+<label>Undercut (mm)</label><input id="undercut">
+<label>Reinforcement (mm)</label><input id="reinforcement">
+</div>
+
+<div id="status" class="status grey">NOT EVALUATED</div>
+
+<button onclick="evaluate()">EVALUATE</button>
+<button onclick="addWeld()">ADD WELD</button>
+<button onclick="pdf()">EXPORT PDF</button>
+
+<div class="card">
+<h3>Weld Log</h3>
+<table id="log">
+<thead><tr><th>#</th><th>Weld</th><th>WPS</th><th>Result</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+
+</body>
+</html>
